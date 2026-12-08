@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { access, rm, writeFile } from "node:fs/promises";
+import { access, chmod, rm, writeFile } from "node:fs/promises";
 import { expect, onTestFinished } from "vitest";
 import { createFirmwareAnalysisProvider } from "../../../src/composition/firmware.js";
 import { FirmwareAnalysisService } from "../../../src/application/firmware/FirmwareAnalysisService.js";
@@ -14,6 +14,11 @@ export const firmwareFixture = async (mode = "normal", banner?: string) => {
   const path = join(root, "input.bin");
   await writeFile(path, Buffer.from("fixture-input-data"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
+  // A stand-in Binwalk with its own name: system utilities such as `true`
+  // may resolve to differently named executables (for example `gnutrue`).
+  const binwalk = join(root, "binwalk");
+  await writeFile(binwalk, "#!/bin/sh\nexit 0\n");
+  await chmod(binwalk, 0o755);
   const launches: {
     cwd: string | undefined;
     pid: number | undefined;
@@ -23,14 +28,14 @@ export const firmwareFixture = async (mode = "normal", banner?: string) => {
   const provider = createFirmwareAnalysisProvider(
     {
       ...process.env,
-      REA_BINWALK_COMMAND: "/usr/bin/true",
+      REA_BINWALK_COMMAND: binwalk,
       REA_UNBLOB_COMMAND: process.execPath,
     },
     async (options) => {
       const start = options.arguments.indexOf("--") + 2;
       const args = options.arguments.slice(start);
       const engine =
-        options.arguments[start - 1]?.endsWith("/true") === true
+        options.arguments[start - 1]?.endsWith("/binwalk") === true
           ? "binwalk"
           : "unblob";
       const spawned = await spawnOwnedProviderProcess({

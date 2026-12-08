@@ -34,8 +34,11 @@ it
     const procRoot = join(directory, "proc");
     await mkdir(procRoot);
     const alternateMode = mode === "alternate launcher";
+    // A copied Node executable stays a standalone program under any name; a
+    // copied `sleep` can be a multicall binary that refuses a renamed argv[0].
+    const launcherArguments = ["-e", "setTimeout(() => {}, 30000)"];
     if (alternateMode) {
-      await copyFile("/usr/bin/sleep", launcher);
+      await copyFile(process.execPath, launcher);
       await chmod(launcher, 0o700);
       await symlink(launcher, alternate);
     }
@@ -49,7 +52,7 @@ it
       procRoot,
     );
     const command = alternateMode ? alternate : process.execPath;
-    const arguments_ = alternateMode ? ["30"] : ["-e", childCode];
+    const arguments_ = alternateMode ? launcherArguments : ["-e", childCode];
     const parentCode = `
       const { spawn } = require('node:child_process');
       const child = spawn(${JSON.stringify(command)}, ${JSON.stringify(arguments_)}, {
